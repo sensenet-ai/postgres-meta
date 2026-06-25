@@ -54,6 +54,29 @@ export const build = (opts: FastifyServerOptions = {}): FastifyInstance => {
     return { date: new Date() }
   })
 
+  // List all databases in the cluster (for multi-database project pickers).
+  // No X-PG-Meta-Db header needed — this always connects to the default db
+  // and queries the cluster catalog.
+  app.get('/databases', async (_request, _reply) => {
+    const { PostgresMeta } = await import('../lib/index.js')
+    const { DEFAULT_POOL_CONFIG, PG_CONNECTION } = await import('./constants.js')
+    const pgMeta = new PostgresMeta({
+      ...DEFAULT_POOL_CONFIG,
+      connectionString: PG_CONNECTION,
+    })
+    const { data, error } = await pgMeta.query(
+      `SELECT datname as name, pg_catalog.pg_get_userbyid(datdba) as owner
+       FROM pg_database
+       WHERE datistemplate = false
+       ORDER BY datname`
+    )
+    await pgMeta.end()
+    if (error) {
+      return _reply.code(500).send({ error: error.message })
+    }
+    return data
+  })
+
   app.register(routes)
 
   return app

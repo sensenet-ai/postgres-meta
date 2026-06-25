@@ -49,6 +49,23 @@ export default async (fastify: FastifyInstance) => {
         request.log.error({ message: 'failed to get connection string' })
         throw new Error('failed to get upstream connection details')
       }
+
+      // Per-request database override: X-PG-Meta-Db header swaps the database
+      // in the connection URL without needing a separate meta instance per db.
+      const dbOverride = request.headers['x-pg-meta-db']?.toString()
+      if (dbOverride) {
+        try {
+          const url = new URL(request.headers.pg)
+          url.pathname = '/' + encodeURIComponent(dbOverride)
+          request.headers.pg = url.toString()
+        } catch (e: any) {
+          request.log.warn({
+            message: 'failed to apply X-PG-Meta-Db override',
+            error: e.toString(),
+          })
+        }
+      }
+
       // Ensure the resulting connection string is a valid URL
       try {
         new URL(request.headers.pg)
